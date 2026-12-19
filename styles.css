@@ -80,8 +80,8 @@ html, body {
   background: #060b16; border: 1px solid #263654; border-radius: 10px;
   color: var(--text); font-size: 13px; padding: 8px 10px;
 }
-.flag-select { width: 62px; font-size: 16px; }
-.name-input { flex: 1; }
+.flag-select { width: 138px; font-size: 12.5px; }
+.name-input { flex: 1; min-width: 0; }
 
 .best-row { font-size: 13px; color: var(--muted); margin-bottom: 12px; }
 .best-row strong { color: var(--gold); font-size: 15px; }
