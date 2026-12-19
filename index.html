@@ -20,9 +20,10 @@
   <meta name="twitter:image" content="https://thf-radar.github.io/shrink-shot/og-image.jpg" />
   <title>Shrink Shot — Global One-Tap Risk/Reward Arcade</title>
   <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
-  <link rel="apple-touch-icon" href="./icon.svg" />
-  <link rel="stylesheet" href="./styles.css" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png" />
+  <link rel="stylesheet" href="./styles.css?v=7" />
 </head>
 <body>
   <div id="app">
@@ -85,12 +86,14 @@
 
         <div id="challengeBanner" class="challenge-banner hidden"></div>
 
-        <div class="best-row">Personal Best: <strong id="startBest">0</strong></div>
+        <div class="best-row">Personal Best: <strong id="startBest">0</strong> <span id="dailyStreakTag" class="daily-streak-tag hidden"></span></div>
         <button id="btnPlay" class="btn-primary">PLAY NOW</button>
+        <button id="btnDaily" class="btn-daily">📅 DAILY CHALLENGE</button>
         <div class="btn-pair">
           <button id="btnOpenBoardStart" class="btn-secondary">🏆 RANKING</button>
           <button id="btnQuickShareStart" class="btn-secondary">📤 SHARE</button>
         </div>
+        <div id="startToast" class="toast hidden">Link copied!</div>
         <p class="copyright">© 2026 thf-radar • All Rights Reserved</p>
       </div>
     </div>
@@ -102,6 +105,7 @@
         <div class="go-label">BANKED SCORE</div>
         <div id="finalScore" class="go-score">0</div>
         <div id="roastLine" class="roast-line">Warm-up complete — ready for another?</div>
+        <div id="nearMissTag" class="near-miss hidden"></div>
         <div id="newBestTag" class="new-best hidden">🏆 NEW PERSONAL BEST!</div>
         <div class="go-stats">
           <div><span>Rank</span><strong id="finalRank">Rookie</strong></div>
@@ -155,6 +159,6 @@
       </div>
     </div>
   </div>
-  <script src="./game.js"></script>
+  <script src="./game.js?v=7"></script>
 </body>
 </html>

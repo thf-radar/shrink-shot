@@ -1,20 +1,15 @@
 /**
- * Shrink Shot v6 — Global Viral One-Tap Risk/Reward Arcade
+ * Shrink Shot v7 — Global Viral One-Tap Risk/Reward Arcade
  * Copyright (c) 2026 thf-radar. All Rights Reserved.
  *
- * v6 Fixes & Hardening (full audit pass):
- * - P0-1: Cash Out limited to 3 per run + only partially relaxes difficulty (eliminates infinite grinding)
- * - P0-2: Visual `lineCap = 'butt'` matches exact logic hitbox (what you see = what hits)
- * - P1-1: Keyboard handler ignores all input/textarea/select elements (typing Space in @tag won't restart)
- * - P1-2: Space restart blocked until Game Over overlay is visible (prevents skipping results)
- * - P1-3: Multi-touch guard (`if (!e.isPrimary) return;`)
- * - P1-4: Single shared `PERFECT_FRAC = 0.17` for both drawing & scoring; balanced x1.6 + +25% bonus
- * - P1-5: `roundRect` polyfill for older iOS Safari < 16
- * - P1-6/7: ISO country code whitelist + sanitized `?vs=` / `by` parameters
- * - P1-8: Safe DOM rendering (`createElement` + `textContent`) in Ranking modal (no `innerHTML` with user text)
- * - P1-11: Honest Target Tier benchmark labels (no fabricated percentile claims)
- * - P2: AbortError handling on share cancel, delayed revokeObjectURL, mute toggles vibration,
- *       safeStorage wrapper, maxWidth on all canvas fillText calls, clean `#ShrinkShot` hashtags.
+ * v7 Upgrades (Round 2 QA + High-ROI Features):
+ * - R2-P0: 3rd Cash Out ends the run immediately ("FINAL CASH OUT +X") via shared `endRun()`
+ *          — eliminates dead shooting and false "GREEDY!" roast.
+ * - R2-P2: `.normalize('NFC')` preserves Vietnamese diacritics; basic profanity filter; start SHARE toast.
+ * - ROI-1: Lightweight `track()` analytics hook (ready for GoatCounter / GA4).
+ * - ROI-2: Deterministic seeded PRNG (`mulberry32`) for fair same-seed `?vs=` challenges (`&seed=`).
+ * - ROI-3: UTC Daily Challenge with local streak & daily best tracking.
+ * - ROI-4: Exact near-miss feedback ("Missed by 0.03 rad (4px)!") + red miss tick marker on ring.
  */
 (function () {
   'use strict';
@@ -39,6 +34,42 @@
   const KEY_NAME = 'shrink_shot_name_v6';
   const KEY_COUNTRY = 'shrink_shot_country_v6';
   const KEY_MUTE = 'shrink_shot_mute_v6';
+  const KEY_DAILY_DATE = 'shrink_shot_daily_date_v7';
+  const KEY_DAILY_BEST = 'shrink_shot_daily_best_v7';
+  const KEY_DAILY_STREAK = 'shrink_shot_daily_streak_v7';
+
+  // Seeded PRNG (mulberry32) for deterministic ?vs= & Daily Challenge runs
+  function mulberry32(seed) {
+    let a = (seed >>> 0) || 1;
+    return function () {
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function hashUtcDate(isoDay) {
+    let h = 2166136261;
+    for (let i = 0; i < isoDay.length; i++) {
+      h ^= isoDay.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return (h >>> 0) || 1;
+  }
+  function utcToday() { return new Date().toISOString().slice(0, 10); }
+  function utcYesterday() { return new Date(Date.now() - 86400000).toISOString().slice(0, 10); }
+
+  // Lightweight analytics hook (no-op unless GoatCounter / GA4 is added)
+  function track(eventName, props = {}) {
+    try {
+      if (window.goatcounter && typeof window.goatcounter.count === 'function') {
+        window.goatcounter.count({ path: `event/${eventName}`, event: true });
+      }
+      if (typeof window.gtag === 'function') {
+        window.gtag('event', eventName, props);
+      }
+    } catch { /* ignore */ }
+  }
 
   const MAX_CASH_OUTS = 3;
   const PERFECT_FRAC = 0.17; // P1-4: single source of truth for drawing & collision
@@ -73,9 +104,12 @@
     try { localStorage.setItem(key, String(val)); } catch { /* ignore private mode / quota */ }
   }
 
+  const BAD_WORDS_RE = /\b(?:fuck|shit|bitch|asshole|cunt|dick|nigger|faggot|dm|vcl|vl|cc)\b/gi;
   function sanitizeText(raw, maxLen = 16) {
     return String(raw || '')
+      .normalize('NFC')
       .replace(/[^\p{L}\p{N} _.\-]/gu, '')
+      .replace(BAD_WORDS_RE, '***')
       .trim()
       .slice(0, maxLen);
   }
@@ -101,12 +135,16 @@
   const inpName = document.getElementById('inpName');
   const challengeBanner = document.getElementById('challengeBanner');
   const btnPlay = document.getElementById('btnPlay');
+  const btnDaily = document.getElementById('btnDaily');
+  const dailyStreakTag = document.getElementById('dailyStreakTag');
   const btnOpenBoardStart = document.getElementById('btnOpenBoardStart');
   const btnQuickShareStart = document.getElementById('btnQuickShareStart');
+  const startToast = document.getElementById('startToast');
 
   const gameOverOverlay = document.getElementById('gameOverOverlay');
   const finalScoreEl = document.getElementById('finalScore');
   const roastLineEl = document.getElementById('roastLine');
+  const nearMissTag = document.getElementById('nearMissTag');
   const finalRankEl = document.getElementById('finalRank');
   const finalPctEl = document.getElementById('finalPct');
   const finalComboEl = document.getElementById('finalCombo');
@@ -136,16 +174,21 @@
   selFlag.value = countryCode;
   inpName.value = sanitizeText(safeGet(KEY_NAME, ''), 16);
 
-  // P1-7: Validate & sanitize incoming ?vs= challenge URL params
+  // P1-7 & ROI-2: Validate & sanitize incoming ?vs= / ?seed= challenge URL params
   const params = new URLSearchParams(location.search);
   const rawVs = Number(params.get('vs') || 0);
   const vsScore = (Number.isFinite(rawVs) && rawVs > 0 && rawVs <= 10_000_000) ? Math.floor(rawVs) : 0;
   const vsBy = sanitizeText(params.get('by') || '', 16);
   const vsCountry = sanitizeCountry(params.get('cc') || params.get('flag') || 'GL');
+  const rawSeed = Number(params.get('seed') || 0);
+  const vsSeed = (Number.isInteger(rawSeed) && rawSeed > 0 && rawSeed <= 0xFFFFFFFF) ? (rawSeed >>> 0) : 0;
   if (vsScore > 0 && vsBy) {
-    challengeBanner.textContent = `⚔ CHALLENGE (${vsCountry}): ${vsBy} claims ${vsScore.toLocaleString('en-US')} — Can you beat it?`;
+    const sameSeedLabel = vsSeed ? ' (Same Targets!)' : '';
+    challengeBanner.textContent = `⚔ CHALLENGE (${vsCountry}): ${vsBy} claims ${vsScore.toLocaleString('en-US')}${sameSeedLabel} — Beat it!`;
     challengeBanner.classList.remove('hidden');
+    track('vs_open', { cc: vsCountry, has_seed: vsSeed ? 1 : 0 });
   }
+  track('session_start', { cc: countryCode });
 
   // Client-only Selfie (never uploaded)
   let selfieImg = null;
@@ -255,6 +298,12 @@
 
   // ---- Game State ----
   let mode = 'menu';
+  let runType = 'normal'; // 'normal' | 'daily' | 'vs'
+  let runSeed = 1;
+  let rng = mulberry32(1);
+  let runStartMs = 0;
+  let totalHits = 0;
+  let missMarkerAngle = null;
   let banked = 0, pot = 0, combo = 0, maxCombo = 0;
   let cashOutsLeft = MAX_CASH_OUTS;
   let lastLostPot = 0;
@@ -262,6 +311,22 @@
   let arcCenter = -Math.PI / 2, arcWidth = MAX_ARC_RAD;
   let shakeTime = 0, pulseScale = 1, floatText = '', floatAlpha = 0, floatColor = '#16C784';
   const particles = [], rings = [];
+
+  function updateDailyUI() {
+    const today = utcToday();
+    const savedDate = safeGet(KEY_DAILY_DATE, '');
+    const streak = Number(safeGet(KEY_DAILY_STREAK, '0')) || 0;
+    const dBest = savedDate === today ? (Number(safeGet(KEY_DAILY_BEST, '0')) || 0) : 0;
+    btnDaily.textContent = dBest > 0
+      ? `📅 DAILY (${today.slice(5)}) • Best ${dBest.toLocaleString('en-US')}`
+      : `📅 DAILY CHALLENGE (${today.slice(5)})`;
+    if (streak > 0 && (savedDate === today || savedDate === utcYesterday())) {
+      dailyStreakTag.textContent = `🔥 ${streak}d streak`;
+      dailyStreakTag.classList.remove('hidden');
+    } else {
+      dailyStreakTag.classList.add('hidden');
+    }
+  }
 
   function normAngle(a) {
     let x = a % (Math.PI * 2);
@@ -291,7 +356,7 @@
       arcWidth = MAX_ARC_RAD;
       speed = BASE_SPEED;
     }
-    const offset = Math.PI * (0.65 + Math.random() * 0.9);
+    const offset = Math.PI * (0.65 + rng() * 0.9);
     arcCenter = normAngle(angle + dir * offset);
   }
 
@@ -310,13 +375,32 @@
   function updateHud() {
     hudBankEl.textContent = banked.toLocaleString('en-US');
     hudStreakEl.textContent = pot > 0 ? `+${pot.toLocaleString('en-US')} (x${combo})` : '0';
-    btnBank.textContent = cashOutsLeft > 0
-      ? (pot > 0 ? `CASH OUT +${pot.toLocaleString('en-US')} (${cashOutsLeft} LEFT)` : `CASH OUT (${cashOutsLeft} LEFT)`)
-      : 'NO CASH OUTS LEFT';
-    btnBank.disabled = pot <= 0 || cashOutsLeft <= 0;
+    if (pot <= 0) {
+      btnBank.textContent = cashOutsLeft === 1
+        ? 'FINAL CASH OUT'
+        : `CASH OUT (${cashOutsLeft} LEFT)`;
+      btnBank.disabled = true;
+    } else {
+      btnBank.textContent = cashOutsLeft === 1
+        ? `FINAL CASH OUT +${pot.toLocaleString('en-US')}`
+        : `CASH OUT +${pot.toLocaleString('en-US')} (${cashOutsLeft} LEFT)`;
+      btnBank.disabled = false;
+    }
   }
 
-  function resetGame() {
+  function resetGame(nextType = 'normal') {
+    runType = nextType;
+    if (runType === 'daily') {
+      runSeed = hashUtcDate(utcToday());
+    } else if (runType === 'vs' && vsSeed > 0) {
+      runSeed = vsSeed;
+    } else {
+      runSeed = Math.floor(Math.random() * 0xFFFFFFFE) + 1;
+    }
+    rng = mulberry32(runSeed);
+    runStartMs = Date.now();
+    totalHits = 0;
+    missMarkerAngle = null;
     banked = 0; pot = 0; combo = 0; maxCombo = 0;
     cashOutsLeft = MAX_CASH_OUTS; lastLostPot = 0;
     angle = -Math.PI / 2; dir = 1; shakeTime = 0; pulseScale = 1;
@@ -325,15 +409,75 @@
     updateHud();
   }
 
-  function startGame() {
+  function startGame(nextType = (vsSeed > 0 ? 'vs' : 'normal')) {
     ensureAudio();
-    resetGame();
+    resetGame(nextType);
     mode = 'playing';
     startOverlay.classList.add('hidden');
     gameOverOverlay.classList.add('hidden');
     boardOverlay.classList.add('hidden');
     hudEl.classList.remove('hidden');
     bankBarEl.classList.remove('hidden');
+    if (runType === 'vs') track('vs_play', { seed: runSeed });
+  }
+
+  function endRun(reason, missRad = 0, missPx = 0) {
+    mode = 'gameover';
+    const isNew = banked > bestScore;
+    if (isNew) {
+      bestScore = banked;
+      safeSet(KEY_BEST, bestScore);
+    }
+    if (runType === 'daily') {
+      const today = utcToday();
+      const prevDate = safeGet(KEY_DAILY_DATE, '');
+      const prevBest = prevDate === today ? (Number(safeGet(KEY_DAILY_BEST, '0')) || 0) : 0;
+      const prevStreak = Number(safeGet(KEY_DAILY_STREAK, '0')) || 0;
+      if (prevDate !== today) {
+        const nextStreak = prevDate === utcYesterday() ? prevStreak + 1 : 1;
+        safeSet(KEY_DAILY_STREAK, nextStreak);
+        safeSet(KEY_DAILY_DATE, today);
+      }
+      if (banked > prevBest) safeSet(KEY_DAILY_BEST, banked);
+      updateDailyUI();
+    }
+    saveRun(banked, maxCombo);
+
+    const tier = getTier(banked);
+    finalScoreEl.textContent = banked.toLocaleString('en-US');
+    roastLineEl.textContent = reason === 'final_cashout'
+      ? `✅ CLEAN EXIT! All 3 Cash Outs banked — ${banked.toLocaleString('en-US')} pts locked in!`
+      : getRoastLine(banked, lastLostPot);
+    if (reason === 'miss' && missRad > 0) {
+      const closeLabel = missRad <= 0.12 ? 'SO CLOSE! ' : '';
+      nearMissTag.textContent = `${closeLabel}Missed by ${missRad.toFixed(2)} rad (~${missPx}px)`;
+      nearMissTag.classList.remove('hidden');
+    } else {
+      nearMissTag.classList.add('hidden');
+    }
+    finalRankEl.textContent = tier.label;
+    finalPctEl.textContent = tier.tier;
+    finalComboEl.textContent = `x${maxCombo}`;
+    startBestEl.textContent = bestScore.toLocaleString('en-US');
+    newBestTag.classList.toggle('hidden', !isNew);
+    shareToast.classList.add('hidden');
+
+    track('run_end', {
+      score: banked,
+      hits: totalHits,
+      cashouts: MAX_CASH_OUTS - cashOutsLeft,
+      duration_s: Math.max(1, Math.round((Date.now() - runStartMs) / 1000)),
+      reason,
+      mode: runType
+    });
+
+    setTimeout(() => {
+      if (mode === 'gameover') {
+        hudEl.classList.add('hidden');
+        bankBarEl.classList.add('hidden');
+        gameOverOverlay.classList.remove('hidden');
+      }
+    }, 340);
   }
 
   function cashOut() {
@@ -343,10 +487,16 @@
     cashOutsLeft--;
     showFloat(`BANKED +${pot.toLocaleString('en-US')}!`, '#16C784');
     pot = 0; combo = 0; dir *= -1;
-    spawnTarget('relax');
     sfxBank();
     rings.push({ r: dialRadius(), maxR: dialRadius() * 1.65, alpha: 0.9, color: '#16C784' });
     updateHud();
+    // R2-P0: 3rd Cash Out ends the run cleanly (no dead play or false GREEDY roast)
+    if (cashOutsLeft <= 0) {
+      lastLostPot = 0;
+      endRun('final_cashout');
+      return;
+    }
+    spawnTarget('relax');
   }
 
   function getRoastLine(scoreVal, lostPotVal) {
@@ -406,6 +556,7 @@
     const hitLimit = arcWidth * 0.5 + 0.025;
     if (diff <= hitLimit) {
       combo++;
+      totalHits++;
       if (combo > maxCombo) maxCombo = combo;
       const isPerfect = diff <= arcWidth * PERFECT_FRAC;
       // Balanced curve (x1.6 per hit, linear +25% for PERFECT)
@@ -427,35 +578,13 @@
       updateHud();
     } else {
       lastLostPot = pot;
+      missMarkerAngle = angle;
+      const missRad = Math.max(0.005, diff - hitLimit);
+      const missPx = Math.max(1, Math.round(missRad * rad));
       sfxMiss();
       shakeTime = 0.3;
       emitSparks(cx + Math.cos(angle) * rad, cy + Math.sin(angle) * rad, '#F43F5E', 28);
-      mode = 'gameover';
-
-      const isNew = banked > bestScore;
-      if (isNew) {
-        bestScore = banked;
-        safeSet(KEY_BEST, bestScore);
-      }
-      saveRun(banked, maxCombo);
-
-      const tier = getTier(banked);
-      finalScoreEl.textContent = banked.toLocaleString('en-US');
-      roastLineEl.textContent = getRoastLine(banked, lastLostPot);
-      finalRankEl.textContent = tier.label;
-      finalPctEl.textContent = tier.tier;
-      finalComboEl.textContent = `x${maxCombo}`;
-      startBestEl.textContent = bestScore.toLocaleString('en-US');
-      newBestTag.classList.toggle('hidden', !isNew);
-      shareToast.classList.add('hidden');
-
-      setTimeout(() => {
-        if (mode === 'gameover') {
-          hudEl.classList.add('hidden');
-          bankBarEl.classList.add('hidden');
-          gameOverOverlay.classList.remove('hidden');
-        }
-      }, 340);
+      endRun('miss', missRad, missPx);
     }
   }
 
@@ -464,7 +593,8 @@
     const q = new URLSearchParams({
       vs: String(scoreVal),
       by: getDisplayName(),
-      cc: sanitizeCountry(selFlag.value)
+      cc: sanitizeCountry(selFlag.value),
+      seed: String(runSeed)
     });
     return `${PUBLIC_URL}?${q.toString()}`;
   }
@@ -585,6 +715,7 @@
   }
 
   btnDownloadCard.addEventListener('click', async () => {
+    track('card_save', { score: banked });
     const blob = await generateStoryCardBlob();
     if (!blob) return;
     const file = new File([blob], `shrink-shot-${banked}.png`, { type: 'image/png' });
@@ -605,35 +736,49 @@
   });
 
   btnShareX.addEventListener('click', () => {
+    track('share_click', { channel: 'x' });
     const chUrl = buildChallengeUrl();
     window.open(`https://twitter.com/intent/tweet?text=${encodeURIComponent(buildShareText())}&url=${encodeURIComponent(chUrl)}`, '_blank', 'noopener');
   });
   btnShareFB.addEventListener('click', () => {
+    track('share_click', { channel: 'fb' });
     const chUrl = buildChallengeUrl();
     window.open(`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(chUrl)}`, '_blank', 'noopener');
   });
   btnShareTG.addEventListener('click', () => {
+    track('share_click', { channel: 'tg' });
     const chUrl = buildChallengeUrl();
     window.open(`https://t.me/share/url?url=${encodeURIComponent(chUrl)}&text=${encodeURIComponent(buildShareText())}`, '_blank', 'noopener');
   });
   btnShareNative.addEventListener('click', async () => {
+    track('share_click', { channel: 'native_vs' });
     const chUrl = buildChallengeUrl();
-    const msg = `${buildShareText()}\n⚔ Beat my score: ${chUrl}`;
+    const msg = `${buildShareText()}\n⚔ Beat my score (same targets): ${chUrl}`;
     try {
       if (navigator.share) { await navigator.share({ title: 'Shrink Shot Challenge', text: msg, url: chUrl }); return; }
       await navigator.clipboard.writeText(msg);
-      flashToast('Copied Challenge Link + @tag!');
+      flashToast('Copied Challenge Link + same seed!');
     } catch (err) {
       if (err && err.name === 'AbortError') return;
       flashToast('Ready — share ' + chUrl);
     }
   });
   btnQuickShareStart.addEventListener('click', async () => {
+    track('share_click', { channel: 'start' });
     const msg = `🎯 Shrink Shot — target shrinks 15% every hit. 3 Cash Outs max! ${PUBLIC_URL}`;
+    const showStartToast = (text) => {
+      startToast.textContent = text;
+      startToast.classList.remove('hidden');
+      setTimeout(() => startToast.classList.add('hidden'), 2400);
+    };
     try {
       if (navigator.share) { await navigator.share({ title: 'Shrink Shot', text: msg, url: PUBLIC_URL }); return; }
       await navigator.clipboard.writeText(msg);
-    } catch { /* ignore */ }
+      showStartToast('Copied game link!');
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;
+      showStartToast('Share: ' + PUBLIC_URL);
+    }
   });
 
   // ---- P1-8: Safe DOM Ranking Modal (zero innerHTML with user strings) ----
@@ -706,8 +851,9 @@
   });
 
   btnBank.addEventListener('click', (e) => { e.stopPropagation(); cashOut(); });
-  btnPlay.addEventListener('click', startGame);
-  btnRetry.addEventListener('click', startGame);
+  btnPlay.addEventListener('click', () => startGame(vsSeed > 0 ? 'vs' : 'normal'));
+  btnDaily.addEventListener('click', () => startGame('daily'));
+  btnRetry.addEventListener('click', () => startGame(runType === 'daily' ? 'daily' : (vsSeed > 0 ? 'vs' : 'normal')));
   btnMute.addEventListener('click', () => {
     muted = !muted;
     safeSet(KEY_MUTE, muted ? '1' : '0');
@@ -775,6 +921,18 @@
       ctx.fillText(`ARC ${Math.round((arcWidth * 180) / Math.PI)}° • CENTER = +25%`, cx, cy + 36);
     }
 
+    // Red near-miss marker showing exact stop point when player missed
+    if (missMarkerAngle !== null && mode === 'gameover') {
+      const mx1 = cx + Math.cos(missMarkerAngle) * (rad - 20);
+      const my1 = cy + Math.sin(missMarkerAngle) * (rad - 20);
+      const mx2 = cx + Math.cos(missMarkerAngle) * (rad + 20);
+      const my2 = cy + Math.sin(missMarkerAngle) * (rad + 20);
+      ctx.strokeStyle = '#F43F5E'; ctx.lineWidth = 5; ctx.lineCap = 'round';
+      ctx.shadowColor = '#F43F5E'; ctx.shadowBlur = 12;
+      ctx.beginPath(); ctx.moveTo(mx1, my1); ctx.lineTo(mx2, my2); ctx.stroke();
+      ctx.shadowBlur = 0;
+    }
+
     const nx = cx + Math.cos(angle) * (rad + 14), ny = cy + Math.sin(angle) * (rad + 14);
     const ix = cx + Math.cos(angle) * (rad - 18), iy = cy + Math.sin(angle) * (rad - 18);
     ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 6; ctx.lineCap = 'round';
@@ -808,6 +966,7 @@
   }
 
   startBestEl.textContent = bestScore.toLocaleString('en-US');
+  updateDailyUI();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
   resetGame();
   requestAnimationFrame(loop);
