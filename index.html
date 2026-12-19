@@ -8,9 +8,16 @@
   <meta name="apple-mobile-web-app-title" content="Shrink Shot" />
   <meta name="theme-color" content="#080E1C" />
   <meta property="og:title" content="Shrink Shot — One-Tap Risk/Reward Arcade" />
-  <meta property="og:description" content="Every hit shrinks the target 15% and doubles your score. Cash out safely… or risk it all!" />
+  <meta property="og:description" content="Every hit shrinks the target 15% and boosts your reward. Cash out safely… or risk it all!" />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://thf-radar.github.io/shrink-shot/" />
+  <meta property="og:image" content="https://thf-radar.github.io/shrink-shot/og-image.jpg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Shrink Shot — One-Tap Risk/Reward Arcade" />
+  <meta name="twitter:description" content="Every hit shrinks the target 15% and boosts your reward. Can you beat my score?" />
+  <meta name="twitter:image" content="https://thf-radar.github.io/shrink-shot/og-image.jpg" />
   <title>Shrink Shot — Global One-Tap Risk/Reward Arcade</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
@@ -21,22 +28,26 @@
   <div id="app">
     <canvas id="gameCanvas"></canvas>
 
-    <!-- HUD -->
+    <!-- HUD (Mute safely separated from tap dial & Cash Out bar) -->
     <div id="hud" class="hud hidden">
       <div class="hud-left">
+        <button id="btnMute" class="icon-btn" aria-label="Toggle sound and vibration">🔊</button>
         <div class="hud-pill">
           <span class="hud-label">BANK</span>
           <span id="hudBank" class="hud-value green">0</span>
         </div>
+      </div>
+      <div class="hud-right">
         <div class="hud-pill">
-          <span class="hud-label">STREAK</span>
+          <span class="hud-label">POT</span>
           <span id="hudStreak" class="hud-value gold">0</span>
         </div>
       </div>
-      <div class="hud-right">
-        <button id="btnBank" class="bank-btn" disabled>CASH OUT</button>
-        <button id="btnMute" class="icon-btn" aria-label="Toggle sound">🔊</button>
-      </div>
+    </div>
+
+    <!-- Dedicated bottom CASH OUT bar (eliminates accidental tap-to-miss!) -->
+    <div id="bankBar" class="bank-bar hidden">
+      <button id="btnBank" class="bank-btn-lg" disabled>CASH OUT (3 LEFT)</button>
     </div>
 
     <!-- Start Overlay -->
@@ -44,30 +55,30 @@
       <div class="card">
         <div class="badge">GLOBAL • RISK / REWARD</div>
         <h1 class="title">SHRINK<br /><span class="accent">SHOT</span></h1>
-        <p class="subtitle">Tap when the needle hits the <b>glowing arc</b>.<br />Each hit <b>shrinks it 15%</b> &amp; <b>doubles your pot</b>!<br />Hit dead-center for a <span class="gold"><b>PERFECT +50%</b></span> bonus.</p>
+        <p class="subtitle">Tap when the needle hits the <b>glowing arc</b>.<br />Each hit <b>shrinks it 15%</b> &amp; grows your pot <b>×1.6</b>!<br />Dead-center <span class="gold"><b>PERFECT</b></span> adds <b>+25%</b> bonus. Max <b>3 Cash Outs</b>/run.</p>
 
         <div class="player-row">
           <select id="selFlag" class="flag-select" aria-label="Country / Region">
-            <option value="🌍">🌍 Global</option>
-            <option value="🇻🇳">🇻🇳 Vietnam</option>
-            <option value="🇺🇸">🇺🇸 United States</option>
-            <option value="🇬🇧">🇬🇧 United Kingdom</option>
-            <option value="🇯🇵">🇯🇵 Japan</option>
-            <option value="🇰🇷">🇰🇷 South Korea</option>
-            <option value="🇨🇳">🇨🇳 China</option>
-            <option value="🇹🇼">🇹🇼 Taiwan</option>
-            <option value="🇹🇭">🇹🇭 Thailand</option>
-            <option value="🇸🇬">🇸🇬 Singapore</option>
-            <option value="🇮🇩">🇮🇩 Indonesia</option>
-            <option value="🇵🇭">🇵🇭 Philippines</option>
-            <option value="🇲🇾">🇲🇾 Malaysia</option>
-            <option value="🇮🇳">🇮🇳 India</option>
-            <option value="🇦🇺">🇦🇺 Australia</option>
-            <option value="🇨🇦">🇨🇦 Canada</option>
-            <option value="🇩🇪">🇩🇪 Germany</option>
-            <option value="🇫🇷">🇫🇷 France</option>
-            <option value="🇪🇸">🇪🇸 Spain</option>
-            <option value="🇧🇷">🇧🇷 Brazil</option>
+            <option value="GL">Global</option>
+            <option value="VN">Vietnam</option>
+            <option value="US">United States</option>
+            <option value="GB">United Kingdom</option>
+            <option value="JP">Japan</option>
+            <option value="KR">South Korea</option>
+            <option value="CN">China</option>
+            <option value="TW">Taiwan</option>
+            <option value="TH">Thailand</option>
+            <option value="SG">Singapore</option>
+            <option value="ID">Indonesia</option>
+            <option value="PH">Philippines</option>
+            <option value="MY">Malaysia</option>
+            <option value="IN">India</option>
+            <option value="AU">Australia</option>
+            <option value="CA">Canada</option>
+            <option value="DE">Germany</option>
+            <option value="FR">France</option>
+            <option value="ES">Spain</option>
+            <option value="BR">Brazil</option>
           </select>
           <input id="inpName" class="name-input" type="text" maxlength="16" placeholder="Your player tag" />
         </div>
@@ -80,7 +91,7 @@
           <button id="btnOpenBoardStart" class="btn-secondary">🏆 RANKING</button>
           <button id="btnQuickShareStart" class="btn-secondary">📤 SHARE</button>
         </div>
-        <p class="hint">iPhone &amp; Android: Add to Home Screen for full-screen app mode</p>
+        <p class="copyright">© 2026 thf-radar • All Rights Reserved</p>
       </div>
     </div>
 
@@ -90,15 +101,14 @@
         <div class="badge badge-red">RUN COMPLETE</div>
         <div class="go-label">BANKED SCORE</div>
         <div id="finalScore" class="go-score">0</div>
-        <div id="roastLine" class="roast-line">Cute warm-up… try using your eyes 👀</div>
+        <div id="roastLine" class="roast-line">Warm-up complete — ready for another?</div>
         <div id="newBestTag" class="new-best hidden">🏆 NEW PERSONAL BEST!</div>
         <div class="go-stats">
           <div><span>Rank</span><strong id="finalRank">Rookie</strong></div>
-          <div><span>Global Tier</span><strong id="finalPct">Top 50%</strong></div>
+          <div><span>Target Tier</span><strong id="finalPct">Starter</strong></div>
           <div><span>Max Combo</span><strong id="finalCombo">x0</strong></div>
         </div>
 
-        <!-- Selfie / Avatar + Tag Friend Challenge -->
         <div class="viral-tools">
           <label class="tool-btn">
             🤳 Add Selfie
@@ -106,9 +116,8 @@
           </label>
           <input id="inpTagFriend" class="tag-input" type="text" maxlength="24" placeholder="@tag friend to challenge" />
         </div>
-        <div id="selfieStatus" class="selfie-status hidden">✅ Selfie ready on your Story Card! (Private — stays on device)</div>
+        <div id="selfieStatus" class="selfie-status hidden">✅ Selfie ready on Story Card (private, stays on device)</div>
 
-        <!-- Story / Feed Brag Card Preview -->
         <button id="btnDownloadCard" class="btn-primary">📸 SAVE 9:16 CARD (IG / TIKTOK)</button>
         <div class="social-grid">
           <button id="btnShareX" class="soc-btn soc-x">𝕏 / Threads</button>
@@ -121,7 +130,8 @@
           <button id="btnRetry" class="btn-gold-outline">↻ PLAY AGAIN</button>
           <button id="btnOpenBoardEnd" class="btn-secondary">🏆 RANKING</button>
         </div>
-        <div id="shareToast" class="toast hidden">Ready to paste on TikTok, Facebook or X!</div>
+        <div id="shareToast" class="toast hidden">Ready to paste!</div>
+        <p class="copyright">© 2026 thf-radar • All Rights Reserved</p>
       </div>
     </div>
 
@@ -129,12 +139,12 @@
     <div id="boardOverlay" class="overlay hidden">
       <div class="card card-wide">
         <div class="board-head">
-          <h2>🏆 Ranking &amp; Global Tiers</h2>
+          <h2>🏆 Ranking &amp; Target Tiers</h2>
           <button id="btnCloseBoard" class="icon-close" aria-label="Close">×</button>
         </div>
-        <p class="board-sub" id="dailyLabel">Global Benchmark • Local Top Runs</p>
+        <p class="board-sub" id="dailyLabel">Benchmark Targets • Saved Local Runs</p>
         <div class="tier-box">
-          <div class="tier-title">Global Target Tiers</div>
+          <div class="tier-title">Target Tiers (Skill Benchmarks)</div>
           <div class="tier-list" id="globalTiersList"></div>
         </div>
         <div class="tier-box">

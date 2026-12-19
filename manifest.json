@@ -1,13 +1,18 @@
 {
   "name": "Shrink Shot",
   "short_name": "ShrinkShot",
-  "description": "One-tap risk/reward arcade game. Each hit shrinks the target 15% and doubles your reward!",
+  "description": "One-tap risk/reward arcade game. Every hit shrinks the target 15% and boosts your reward!",
   "start_url": "./index.html",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#0B0F1A",
-  "theme_color": "#0B0F1A",
+  "background_color": "#080E1C",
+  "theme_color": "#080E1C",
   "icons": [
-    { "src": "./icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
   ]
 }
