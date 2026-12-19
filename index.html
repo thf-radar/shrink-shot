@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Shrink Shot" />
+  <meta name="theme-color" content="#080E1C" />
+  <meta property="og:title" content="Shrink Shot — One-Tap Risk/Reward Arcade" />
+  <meta property="og:description" content="Every hit shrinks the target 15% and doubles your score. Cash out safely… or risk it all!" />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://thf-radar.github.io/shrink-shot/" />
+  <title>Shrink Shot — Global One-Tap Risk/Reward Arcade</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="apple-touch-icon" href="./icon.svg" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div id="app">
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- HUD -->
+    <div id="hud" class="hud hidden">
+      <div class="hud-left">
+        <div class="hud-pill">
+          <span class="hud-label">BANK</span>
+          <span id="hudBank" class="hud-value green">0</span>
+        </div>
+        <div class="hud-pill">
+          <span class="hud-label">STREAK</span>
+          <span id="hudStreak" class="hud-value gold">0</span>
+        </div>
+      </div>
+      <div class="hud-right">
+        <button id="btnBank" class="bank-btn" disabled>CASH OUT</button>
+        <button id="btnMute" class="icon-btn" aria-label="Toggle sound">🔊</button>
+      </div>
+    </div>
+
+    <!-- Start Overlay -->
+    <div id="startOverlay" class="overlay">
+      <div class="card">
+        <div class="badge">GLOBAL • RISK / REWARD</div>
+        <h1 class="title">SHRINK<br /><span class="accent">SHOT</span></h1>
+        <p class="subtitle">Tap when the needle hits the <b>glowing arc</b>.<br />Each hit <b>shrinks it 15%</b> &amp; <b>doubles your pot</b>!<br />Hit dead-center for a <span class="gold"><b>PERFECT +50%</b></span> bonus.</p>
+
+        <div class="player-row">
+          <select id="selFlag" class="flag-select" aria-label="Region">
+            <option value="🌍">🌍</option>
+            <option value="🇻🇳">🇻🇳</option>
+            <option value="🇺🇸">🇺🇸</option>
+            <option value="🇬🇧">🇬🇧</option>
+            <option value="🇯🇵">🇯🇵</option>
+            <option value="🇰🇷">🇰🇷</option>
+            <option value="🇸🇬">🇸🇬</option>
+            <option value="🇩🇪">🇩🇪</option>
+          </select>
+          <input id="inpName" class="name-input" type="text" maxlength="16" placeholder="Your player tag" />
+        </div>
+
+        <div class="best-row">Personal Best: <strong id="startBest">0</strong></div>
+        <button id="btnPlay" class="btn-primary">PLAY NOW</button>
+        <div class="btn-pair">
+          <button id="btnOpenBoardStart" class="btn-secondary">🏆 RANKING</button>
+          <button id="btnQuickShareStart" class="btn-secondary">📤 SHARE</button>
+        </div>
+        <p class="hint">iPhone &amp; Android: Add to Home Screen for full-screen app mode</p>
+      </div>
+    </div>
+
+    <!-- Game Over / Trophy & Viral Share Overlay -->
+    <div id="gameOverOverlay" class="overlay hidden">
+      <div class="card card-wide">
+        <div class="badge badge-red">RUN COMPLETE</div>
+        <div class="go-label">BANKED SCORE</div>
+        <div id="finalScore" class="go-score">0</div>
+        <div id="newBestTag" class="new-best hidden">🏆 NEW PERSONAL BEST!</div>
+        <div class="go-stats">
+          <div><span>Rank</span><strong id="finalRank">Rookie</strong></div>
+          <div><span>Global Tier</span><strong id="finalPct">Top 50%</strong></div>
+          <div><span>Max Combo</span><strong id="finalCombo">x0</strong></div>
+        </div>
+
+        <!-- Story / Feed Brag Card Preview -->
+        <button id="btnDownloadCard" class="btn-primary">📸 SAVE STORY CARD (9:16)</button>
+        <div class="social-grid">
+          <button id="btnShareX" class="soc-btn soc-x">𝕏 Post</button>
+          <button id="btnShareFB" class="soc-btn soc-fb">Facebook</button>
+          <button id="btnShareTG" class="soc-btn soc-tg">Telegram</button>
+          <button id="btnShareNative" class="soc-btn soc-more">TikTok / Copy</button>
+        </div>
+
+        <div class="btn-pair">
+          <button id="btnRetry" class="btn-gold-outline">↻ PLAY AGAIN</button>
+          <button id="btnOpenBoardEnd" class="btn-secondary">🏆 RANKING</button>
+        </div>
+        <div id="shareToast" class="toast hidden">Ready to paste on TikTok, Facebook or X!</div>
+      </div>
+    </div>
+
+    <!-- Leaderboard / Ranking Modal -->
+    <div id="boardOverlay" class="overlay hidden">
+      <div class="card card-wide">
+        <div class="board-head">
+          <h2>🏆 Ranking &amp; Global Tiers</h2>
+          <button id="btnCloseBoard" class="icon-close" aria-label="Close">×</button>
+        </div>
+        <p class="board-sub" id="dailyLabel">Global Benchmark • Local Top Runs</p>
+        <div class="tier-box">
+          <div class="tier-title">Global Target Tiers</div>
+          <div class="tier-list" id="globalTiersList"></div>
+        </div>
+        <div class="tier-box">
+          <div class="tier-title">Your Top Runs (This Device)</div>
+          <div id="localBoardList" class="local-list"></div>
+        </div>
+        <button id="btnCloseBoardBottom" class="btn-primary">BACK</button>
+      </div>
+    </div>
+  </div>
+  <script src="./game.js"></script>
+</body>
+</html>
