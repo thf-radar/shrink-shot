@@ -60,6 +60,8 @@
           <input id="inpName" class="name-input" type="text" maxlength="16" placeholder="Your player tag" />
         </div>
 
+        <div id="challengeBanner" class="challenge-banner hidden"></div>
+
         <div class="best-row">Personal Best: <strong id="startBest">0</strong></div>
         <button id="btnPlay" class="btn-primary">PLAY NOW</button>
         <div class="btn-pair">
@@ -83,13 +85,23 @@
           <div><span>Max Combo</span><strong id="finalCombo">x0</strong></div>
         </div>
 
+        <!-- Selfie / Avatar + Tag Friend Challenge -->
+        <div class="viral-tools">
+          <label class="tool-btn">
+            🤳 Add Selfie
+            <input id="inpSelfie" type="file" accept="image/*" hidden />
+          </label>
+          <input id="inpTagFriend" class="tag-input" type="text" maxlength="24" placeholder="@tag friend to challenge" />
+        </div>
+        <div id="selfieStatus" class="selfie-status hidden">✅ Selfie ready on your Story Card! (Private — stays on device)</div>
+
         <!-- Story / Feed Brag Card Preview -->
-        <button id="btnDownloadCard" class="btn-primary">📸 SAVE STORY CARD (9:16)</button>
+        <button id="btnDownloadCard" class="btn-primary">📸 SAVE 9:16 CARD (IG / TIKTOK)</button>
         <div class="social-grid">
-          <button id="btnShareX" class="soc-btn soc-x">𝕏 Post</button>
+          <button id="btnShareX" class="soc-btn soc-x">𝕏 / Threads</button>
           <button id="btnShareFB" class="soc-btn soc-fb">Facebook</button>
           <button id="btnShareTG" class="soc-btn soc-tg">Telegram</button>
-          <button id="btnShareNative" class="soc-btn soc-more">TikTok / Copy</button>
+          <button id="btnShareNative" class="soc-btn soc-more">⚔ Challenge Link</button>
         </div>
 
         <div class="btn-pair">

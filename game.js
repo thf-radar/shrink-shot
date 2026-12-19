@@ -66,6 +66,37 @@
   const localBoardList = document.getElementById('localBoardList');
   const btnCloseBoard = document.getElementById('btnCloseBoard');
   const btnCloseBoardBottom = document.getElementById('btnCloseBoardBottom');
+  const challengeBanner = document.getElementById('challengeBanner');
+  const inpSelfie = document.getElementById('inpSelfie');
+  const inpTagFriend = document.getElementById('inpTagFriend');
+  const selfieStatus = document.getElementById('selfieStatus');
+
+  // Read incoming friend challenge URL (?vs=1200&by=Thanh&flag=...)
+  const params = new URLSearchParams(location.search);
+  const vsScore = Number(params.get('vs') || 0);
+  const vsBy = (params.get('by') || '').trim().slice(0, 18);
+  const vsFlag = (params.get('flag') || '🌍').slice(0, 8);
+  if (vsScore > 0 && vsBy) {
+    challengeBanner.textContent = `⚔ CHALLENGE: ${vsFlag} ${vsBy} scored ${vsScore.toLocaleString('en-US')} — Can you beat it?`;
+    challengeBanner.classList.remove('hidden');
+  }
+
+  // Local-only Selfie / Avatar image (never uploaded anywhere!)
+  let selfieImg = null;
+  inpSelfie.addEventListener('change', (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        selfieImg = img;
+        selfieStatus.classList.remove('hidden');
+      };
+      img.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+  });
 
   let bestScore = Number(localStorage.getItem(KEY_BEST) || 0);
   let muted = localStorage.getItem(KEY_MUTE) === '1';
@@ -292,10 +323,22 @@
     }
   }
 
-  // ---- Share Text & Social Intents ----
+  // ---- Share Text & Challenge URL Builder ----
+  function buildChallengeUrl(scoreVal = banked) {
+    const q = new URLSearchParams({
+      vs: String(scoreVal),
+      by: getDisplayName(),
+      flag: selFlag.value || '🌍'
+    });
+    return `${PUBLIC_URL}?${q.toString()}`;
+  }
+
   function buildShareText(scoreVal = banked, comboVal = maxCombo) {
     const tier = getTier(scoreVal);
-    return `🎯 Shrink Shot — ${selFlag.value} ${getDisplayName()} scored ${scoreVal.toLocaleString('en-US')} pts (${tier.label}, ${tier.pct}, max combo x${comboVal})! Every hit shrinks the target 15% & doubles your score. Can you beat me?`;
+    const rawTag = (inpTagFriend.value || '').trim();
+    const tagPart = rawTag ? ` ${rawTag.startsWith('@') ? rawTag : '@' + rawTag} your turn!` : '';
+    const vsResult = (vsScore > 0 && scoreVal > vsScore) ? ` (BEAT ${vsBy}'s ${vsScore.toLocaleString('en-US')}!)` : '';
+    return `🎯 Shrink Shot — ${selFlag.value} ${getDisplayName()} scored ${scoreVal.toLocaleString('en-US')} pts (${tier.label}, ${tier.pct}, max combo x${comboVal})${vsResult}!${tagPart} Can you beat me? #ShrinkShot #InstagramReels #TikTokGaming`;
   }
 
   function flashToast(msg) {
@@ -342,24 +385,41 @@
       g.fillStyle = '#F0B90B';
       g.fillText('SHOT', 540, 495);
 
+      // Optional circular Selfie / Avatar framed in glowing gold above score ring
+      if (selfieImg) {
+        const avR = 112;
+        const avY = 640;
+        g.save();
+        g.beginPath(); g.arc(540, avY, avR, 0, Math.PI * 2); g.closePath(); g.clip();
+        const iw = selfieImg.width, ih = selfieImg.height;
+        const scale = Math.max((avR * 2) / iw, (avR * 2) / ih);
+        const dw = iw * scale, dh = ih * scale;
+        g.drawImage(selfieImg, 540 - dw / 2, avY - dh / 2, dw, dh);
+        g.restore();
+        g.strokeStyle = '#F0B90B';
+        g.lineWidth = 8;
+        g.beginPath(); g.arc(540, avY, avR + 4, 0, Math.PI * 2); g.stroke();
+      }
+
       // Decorative Target Ring
+      const ringCY = selfieImg ? 1020 : 920;
       g.strokeStyle = '#1E293B';
       g.lineWidth = 42;
-      g.beginPath(); g.arc(540, 920, 310, 0, Math.PI * 2); g.stroke();
+      g.beginPath(); g.arc(540, ringCY, 285, 0, Math.PI * 2); g.stroke();
       g.strokeStyle = '#16C784';
       g.lineCap = 'round';
-      g.beginPath(); g.arc(540, 920, 310, -Math.PI * 0.65, Math.PI * 0.12); g.stroke();
+      g.beginPath(); g.arc(540, ringCY, 285, -Math.PI * 0.65, Math.PI * 0.12); g.stroke();
 
       // Score
       g.fillStyle = '#94A3B8';
       g.font = '800 32px sans-serif';
-      g.fillText('BANKED SCORE', 540, 845);
+      g.fillText('BANKED SCORE', 540, ringCY - 75);
       g.fillStyle = '#FFFFFF';
-      g.font = '900 164px sans-serif';
-      g.fillText(banked.toLocaleString('en-US'), 540, 1005);
+      g.font = '900 154px sans-serif';
+      g.fillText(banked.toLocaleString('en-US'), 540, ringCY + 80);
       g.fillStyle = '#16C784';
-      g.font = '800 44px sans-serif';
-      g.fillText(`${tier.label}  •  ${tier.pct}`, 540, 1085);
+      g.font = '800 42px sans-serif';
+      g.fillText(`${tier.label}  •  ${tier.pct}`, 540, ringCY + 155);
 
       // Player Tag & Stats Box
       g.fillStyle = 'rgba(13, 22, 40, 0.9)';
@@ -405,24 +465,28 @@
   });
 
   btnShareX.addEventListener('click', () => {
-    const u = `https://twitter.com/intent/tweet?text=${encodeURIComponent(buildShareText())}&url=${encodeURIComponent(PUBLIC_URL)}`;
+    const chUrl = buildChallengeUrl();
+    const u = `https://twitter.com/intent/tweet?text=${encodeURIComponent(buildShareText())}&url=${encodeURIComponent(chUrl)}`;
     window.open(u, '_blank', 'noopener');
   });
   btnShareFB.addEventListener('click', () => {
-    const u = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(PUBLIC_URL)}&quote=${encodeURIComponent(buildShareText())}`;
+    const chUrl = buildChallengeUrl();
+    const u = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(chUrl)}&quote=${encodeURIComponent(buildShareText())}`;
     window.open(u, '_blank', 'noopener');
   });
   btnShareTG.addEventListener('click', () => {
-    const u = `https://t.me/share/url?url=${encodeURIComponent(PUBLIC_URL)}&text=${encodeURIComponent(buildShareText())}`;
+    const chUrl = buildChallengeUrl();
+    const u = `https://t.me/share/url?url=${encodeURIComponent(chUrl)}&text=${encodeURIComponent(buildShareText())}`;
     window.open(u, '_blank', 'noopener');
   });
   btnShareNative.addEventListener('click', async () => {
-    const msg = `${buildShareText()}\nPlay free: ${PUBLIC_URL} #ShrinkShot #ArcadeGame`;
+    const chUrl = buildChallengeUrl();
+    const msg = `${buildShareText()}\n⚔ Beat my score: ${chUrl}`;
     try {
-      if (navigator.share) { await navigator.share({ title: 'Shrink Shot', text: msg, url: PUBLIC_URL }); return; }
+      if (navigator.share) { await navigator.share({ title: 'Shrink Shot Challenge', text: msg, url: chUrl }); return; }
       await navigator.clipboard.writeText(msg);
-      flashToast('Copied caption! Paste to TikTok / FB / X!');
-    } catch { flashToast('Copy ready — share ' + PUBLIC_URL); }
+      flashToast('Copied Challenge Link + @tag! Paste to IG / TikTok / FB!');
+    } catch { flashToast('Ready — share ' + chUrl); }
   });
   btnQuickShareStart.addEventListener('click', async () => {
     const msg = `🎯 Try Shrink Shot — every hit shrinks the target 15% & doubles your score! ${PUBLIC_URL}`;
