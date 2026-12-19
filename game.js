@@ -67,9 +67,60 @@
   const btnCloseBoard = document.getElementById('btnCloseBoard');
   const btnCloseBoardBottom = document.getElementById('btnCloseBoardBottom');
   const challengeBanner = document.getElementById('challengeBanner');
+  const roastLineEl = document.getElementById('roastLine');
   const inpSelfie = document.getElementById('inpSelfie');
   const inpTagFriend = document.getElementById('inpTagFriend');
   const selfieStatus = document.getElementById('selfieStatus');
+
+  let lastLostPot = 0;
+  function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+  function getRoastLine(scoreVal, lostPotVal) {
+    if (vsScore > 0 && vsBy) {
+      if (scoreVal > vsScore) return `👑 ${vsBy} JUST GOT COOKED! (${scoreVal.toLocaleString('en-US')} > ${vsScore.toLocaleString('en-US')}) Send this right now!`;
+      if (scoreVal < vsScore) return `🤡 ${vsBy} still owns you (${vsScore.toLocaleString('en-US')} vs ${scoreVal.toLocaleString('en-US')}). Rematch?`;
+      return `⚔ DEAD TIE with ${vsBy}! One more run for the crown!`;
+    }
+    if (lostPotVal >= 160) {
+      return pick([
+        `💀 GREEDY! You just burned +${lostPotVal.toLocaleString('en-US')} pts!`,
+        `🤡 RIP +${lostPotVal.toLocaleString('en-US')}! CASH OUT exists for a reason.`,
+        `😂 Ego killed +${lostPotVal.toLocaleString('en-US')} pts. Try again, legend.`
+      ]);
+    }
+    if (scoreVal === 0) {
+      return pick([
+        '😭 ZERO?! Bro didn’t even blink!',
+        '💀 0 pts? Even the target felt bad for you.',
+        '👀 Try opening your eyes before tapping next time.'
+      ]);
+    }
+    if (scoreVal < 100) {
+      return pick([
+        '😏 Cute warm-up… my grandma hits harder.',
+        '😅 Rookie reflexes detected. Dare a friend to beat this?',
+        '🫢 Is that really your best? Prove me wrong.'
+      ]);
+    }
+    if (scoreVal < 800) {
+      return pick([
+        '⚡ Not bad… still way too easy to beat though.',
+        '😏 Decent hands. Now go break 1,000 if you can.',
+        '🎯 Mid-tier energy. Tag someone who can actually survive 6 hits!'
+      ]);
+    }
+    return pick([
+      '🔥 DISGUSTING reflexes! 99% of your friends are cooked.',
+      '👑 Certified menace. Dare anyone to touch this score.',
+      '🧊 ICE COLD. Drop this on your Story and watch them cry.'
+    ]);
+  }
+  function getCardTaunt(scoreVal) {
+    if (vsScore > 0 && vsBy && scoreVal > vsScore) return `${vsBy.toUpperCase()} GOT COOKED 👑`;
+    if (scoreVal >= 2000) return '99% CHOKE. PROVE ME WRONG.';
+    if (scoreVal >= 800) return 'YOUR FRIENDS ARE COOKED 🔥';
+    if (scoreVal >= 100) return 'BET YOU CAN’T SURVIVE 6 HITS';
+    return 'EASY TARGET… OR NOT? 😈';
+  }
 
   // Read incoming friend challenge URL (?vs=1200&by=Thanh&flag=...)
   const params = new URLSearchParams(location.search);
@@ -289,10 +340,14 @@
       dir *= -1;
       emitSparks(hitX, hitY, isPerfect ? '#FFFFFF' : (combo >= 4 ? '#F0B90B' : '#16C784'), isPerfect ? 30 : 20);
       rings.push({ r: rad * 0.9, maxR: rad * 1.6, alpha: 0.9, color: isPerfect ? '#38BDF8' : '#F0B90B' });
-      showFloat(isPerfect ? `PERFECT! +${pot.toLocaleString('en-US')}` : `x${combo}! +${pot.toLocaleString('en-US')}`, isPerfect ? '#38BDF8' : '#F0B90B');
+      const hype = isPerfect
+        ? pick([`ICE COLD! +${pot.toLocaleString('en-US')}`, `AIMBOT?! +${pot.toLocaleString('en-US')}`, `PERFECT! +${pot.toLocaleString('en-US')}`])
+        : (combo >= 5 ? `DON'T CHOKE! +${pot.toLocaleString('en-US')}` : `x${combo}! +${pot.toLocaleString('en-US')}`);
+      showFloat(hype, isPerfect ? '#38BDF8' : '#F0B90B');
       spawnTarget(true);
       updateHud();
     } else {
+      lastLostPot = pot;
       sfxMiss();
       shakeTime = 0.3;
       emitSparks(cx + Math.cos(angle) * rad, cy + Math.sin(angle) * rad, '#F43F5E', 28);
@@ -307,6 +362,7 @@
 
       const tier = getTier(banked);
       finalScoreEl.textContent = banked.toLocaleString('en-US');
+      roastLineEl.textContent = getRoastLine(banked, lastLostPot);
       finalRankEl.textContent = tier.label;
       finalPctEl.textContent = tier.pct;
       finalComboEl.textContent = `x${maxCombo}`;
@@ -336,9 +392,15 @@
   function buildShareText(scoreVal = banked, comboVal = maxCombo) {
     const tier = getTier(scoreVal);
     const rawTag = (inpTagFriend.value || '').trim();
-    const tagPart = rawTag ? ` ${rawTag.startsWith('@') ? rawTag : '@' + rawTag} your turn!` : '';
-    const vsResult = (vsScore > 0 && scoreVal > vsScore) ? ` (BEAT ${vsBy}'s ${vsScore.toLocaleString('en-US')}!)` : '';
-    return `🎯 Shrink Shot — ${selFlag.value} ${getDisplayName()} scored ${scoreVal.toLocaleString('en-US')} pts (${tier.label}, ${tier.pct}, max combo x${comboVal})${vsResult}!${tagPart} Can you beat me? #ShrinkShot #InstagramReels #TikTokGaming`;
+    const tagPart = rawTag ? ` ${rawTag.startsWith('@') ? rawTag : '@' + rawTag} your turn — don’t choke!` : '';
+    const vsResult = (vsScore > 0 && scoreVal > vsScore) ? ` (JUST COOKED ${vsBy}'s ${vsScore.toLocaleString('en-US')}! 👑)` : '';
+    const hook = pick([
+      'Only 1% survive past 6 hits.',
+      'Bet you choke before 500 pts.',
+      'My reflexes > yours.',
+      'Don’t click this unless you can handle losing.'
+    ]);
+    return `😈 ${hook} ${selFlag.value} ${getDisplayName()} dropped ${scoreVal.toLocaleString('en-US')} pts (${tier.label}, ${tier.pct}, max x${comboVal})${vsResult} on Shrink Shot!${tagPart} #ShrinkShot #InstagramReels #TikTokGaming`;
   }
 
   function flashToast(msg) {
@@ -437,7 +499,7 @@
       // Call to action
       g.fillStyle = '#F0B90B';
       g.font = '900 44px sans-serif';
-      g.fillText('CAN YOU BEAT MY SCORE?', 540, 1690);
+      g.fillText(getCardTaunt(banked), 540, 1690);
       g.fillStyle = '#38BDF8';
       g.font = '700 34px sans-serif';
       g.fillText('thf-radar.github.io/shrink-shot', 540, 1760);

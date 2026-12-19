@@ -1,4 +1,4 @@
-const CACHE = 'shrink-shot-v3';
+const CACHE = 'shrink-shot-v4';
 const ASSETS = ['./', './index.html', './styles.css', './game.js', './manifest.json', './icon.svg'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
